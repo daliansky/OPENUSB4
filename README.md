@@ -54,3 +54,36 @@ The built kext is placed at `build/LNLUSB4.kext`.
 
 - Verified protocols: USB4 link management, 40 Gbps dual-lane bonding, single-depth (`Depth = 1`) PCIe tunneling, hot-plug/swap, cold-boot/reboot without replugging, S0ix wake, and native System Information reporting.
 - Not yet implemented: USB4 internal DisplayPort tunneling (Type-C DP Alt Mode works independently), USB4 XDomain (Thunderbolt Networking), and multi-hop daisy chains (`Depth >= 2`).
+
+## Porting to Other Platforms
+
+95% of `LNLUSB4` (ACPI `_PS0`/`_OSC` handoff, Control Ring 0 DMA, USB4 Router/Port/Lane state machine, 40 Gbps Lane Bonding, PCIe tunneling, DPR recovery, and `SPThunderboltReporter` nodes) follows standard USB4 / Intel NHI specifications and can be reused directly.
+
+### 1. Other Intel Lunar Lake-M Laptops (Core Ultra Series 2)
+
+- **Works out of the box** — `Info.plist` already matches both Lunar Lake NHI controllers (`8086:a833`, `8086:a834`), `discoverTRPBridges()` covers all 4 Thunderbolt Root Ports (`8086:a84e`–`8086:a851`), and ACPI `_PS0`/`_OSC` lookup is dynamic with no hardcoded DSDT paths.
+
+### 2. Other Intel Integrated USB4 / TB4 Generations (Tiger Lake / Alder Lake / Raptor Lake / Meteor Lake / Arrow Lake)
+
+Only **two PCI ID locations** need to be updated (plus an optional cosmetic name):
+
+1. **`Info.plist` (`IOPCIMatch`)**: Add your platform's NHI PCI ID (`0x<DID>8086`), for example:
+   - Tiger Lake: `0x9a1b8086`, `0x9a1d8086`
+   - Alder Lake: `0x463e8086`, `0x466d8086`
+   - Raptor Lake: `0xa73e8086`, `0xa76d8086`
+   - Meteor Lake: `0x7ec28086`, `0x7ec38086`
+   - Arrow Lake: `0x77208086`, `0x77218086` (check your own `ioreg`/`lspci` for class `0c0340`)
+2. **`LNLUSB4.cpp` (`discoverTRPBridges()`)**: Map each NHI Device ID to its paired Thunderbolt PCIe Root Port (`TRP0`–`TRP3`) Device IDs (used for empty-TRP `Subordinate Bus` shrinking across port swaps and pre-boot PCIe tunnel adoption).
+3. **`TBReportNodes.cpp` (`tbLookupModelName()`)** *(optional)*: Add your Host Router's `VID:DID` display name if you want a custom label in System Information.
+
+### 3. AMD Ryzen USB4 (6000 / 7000 / 8000 / AI 300 Series)
+
+- Add the AMD USB4 NHI PCI ID (`1022:...`, class `0c0340`) to `Info.plist`.
+- Guard Intel-specific vendor PCI config registers (`assertForcePower()` on `VS_CAP_22` and `configureLTR()` on `VS_CAP_15/16`) so they only run when `vendor == 0x8086`.
+- Update `discoverTRPBridges()` to match AMD's USB4 PCIe downstream root ports.
+
+### 4. Compatibility Checklist
+
+- **Check `IOThunderboltFamily` is not loaded** (`kextstat | grep IOThunderbolt`): `TBReportNodes.cpp` defines `IOThunderboltController` / `IOThunderboltSwitchUSB4` / `IOThunderboltPort` so macOS `SPThunderboltReporter` works natively. If Apple's `IOThunderboltFamily.kext` is already loaded on your machine (common on desktop discrete TB cards), disable or rename `TBReportNodes` to avoid kernel class-name collisions.
+- **SW CM only**: Legacy discrete controllers locked in Firmware Connection Manager (ICM) mode (e.g. Alpine Ridge / Titan Ridge) are not supported.
+- **Safety tip**: Always keep `-lnlusb4_off` handy in OpenCore boot-args when testing on new hardware, and always inject via OpenCore EFI rather than `kmutil load`.
