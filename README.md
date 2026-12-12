@@ -21,7 +21,7 @@ Developed and verified on **H3C MegaBook 14** (`Intel Core Ultra 5 228V`, macOS 
 - **Pure MSI Event-Driven Power Optimization & S0ix Sleep / Wake**:
   - Hardware-level RX0 interrupt masking around synchronous config accesses eliminates spurious MSIs (`0` steady-state spurious IRQs)
   - Adaptive two-phase timer drops continuous 2 s polling after boot/wake settlement (`event_driven_idle`: 60 s zero-DMA pure-RAM check; `event_driven_active`: 30 s zero-MSI safety watchdog)
-  - Full S0ix deep-idle compliance: registers `enablePCIPowerManagement(kPCIPMCSPowerStateD3)`, tears down tunnels, stops Control Ring 0, drops `ForcePower`, transitions `00:0d.2` to `D3hot` (`PMCSR = 0x000b`), and evaluates `TDM0._PS3` before sleep; restores `D0` + `TDM0._PS0` + SW CM on wake (verified **`99.9%` `SLP_S0` residency** over 12.5 min sleep with `S0ixStandby` and instant post-wake 40 Gbps hot-plug)
+  - Full S0ix deep-idle compliance: registers `enablePCIPowerManagement(kPCIPMCSPowerStateD3)`, tears down tunnels, stops Control Ring 0, drops `ForcePower`, transitions `00:0d.2` to `D3hot` (`PMCSR = 0x000b`), and evaluates `TDM0._PS3` before sleep; restores `D0` + `TDM0._PS0` + `TRP0/1` `DevCtl2.LTR_EN` on wake, and resets stale `TRP0/1` LTR (`DevCtl2.LTR_EN` pulse + lossless `D3hot -> D0` bounce) on hot-unplug so PMC `0x1ba8` never stays latched (verified **`99.7%`–`99.9%` `SLP_S0` residency** on cold sleep AND **`97.5%+` / `99.5%` halt-window** after dual-port hot-unplug with `S0ixStandby`)
 - **Native macOS System Information (`SPThunderboltDataType`)**:
   - Publishes native `IOThunderboltController` / `IOThunderboltSwitchUSB4` / `IOThunderboltPort` topology without triggering `IOThunderboltFamily` conflicts
 - **Kill Switch**:

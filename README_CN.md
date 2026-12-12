@@ -20,7 +20,7 @@
 - **纯 MSI 事件驱动低功耗架构与 S0ix 睡眠 / 唤醒**：
   - 同步配置读写前直接硬件屏蔽 RX0 中断位，彻底消除虚假 MSI（稳态零冗余中断）
   - 两阶段自适应调度：开机/唤醒收敛后停止 2 秒常驻轮询（空闲 `event_driven_idle` 为 60 秒零 DMA 纯内存检查，连接状态 `event_driven_active` 为 30 秒零中断安全兜底），插拔由硬件 MSI 毫秒级触发
-  - 完整 S0ix 深度低功耗支持：启用 `enablePCIPowerManagement(kPCIPMCSPowerStateD3)`，休眠前有序拆除 PCIe 隧道、停用 Control Ring 0、释放 `ForcePower`、将 `00:0d.2` 置入 `D3hot`（`PMCSR = 0x000b`）并对称调用 `TDM0._PS3`；唤醒后恢复 `D0` + `TDM0._PS0` 并重建 SW CM（实机 `S0ixStandby` 测得 12.5 分钟睡眠 **`SLP_S0` 驻留率 `99.9%`**，醒后 40 Gbps 热插拔正常）
+  - 全场景 S0ix 深度低功耗支持：启用 `enablePCIPowerManagement(kPCIPMCSPowerStateD3)`，休眠前有序拆除 PCIe 隧道、停用 Control Ring 0、释放 `ForcePower`、将 `00:0d.2` 置入 `D3hot`（`PMCSR = 0x000b`）并对称调用 `TDM0._PS3`；唤醒后恢复 `D0` + `TDM0._PS0` 与 `TRP0/1` `DevCtl2.LTR_EN`，热拔出时自动通过 `DevCtl2.LTR_EN` 脉冲与空置 `TRP` 无损 `D3hot → D0` 清理 PMC `0x1ba8` 残留 LTR（实机 `S0ixStandby` 测得冷启首睡 **`SLP_S0` `99.7%`–`99.9%`**，双口热插拔并拔空后再睡依然保持 **`97.5%+`（有效 halt 窗口约 `99.5%`）**）
 - **macOS 原生「系统信息 → 雷雳/USB4」显示（`SPThunderboltDataType`）**：
   - 在不触发系统 `IOThunderboltFamily` 冲突的前提下，发布原生 `IOThunderboltController` / `IOThunderboltSwitchUSB4` / `IOThunderboltPort` 拓扑节点，实时展示 `UID`、`Domain UUID`、插孔状态与 `40 Gb/s` 协商速率
 - **紧急关闭开关**：
