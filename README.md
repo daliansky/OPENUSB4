@@ -1,3 +1,4 @@
+
 # LNLUSB4
 
 **English** | [简体中文](README_CN.md)
@@ -90,3 +91,4 @@ Only **two PCI ID locations** need to be updated (plus an optional cosmetic name
 - **SW CM only**: Legacy discrete controllers locked in Firmware Connection Manager (ICM) mode (e.g. Alpine Ridge / Titan Ridge) are not supported.
 - **Safety tip**: Always keep `-lnlusb4_off` handy in OpenCore boot-args when testing on new hardware, and always inject via OpenCore EFI rather than `kmutil load`.
 <img width="820" height="602" alt="Snipaste_2026-12-12_19-20-34" src="https://github.com/user-attachments/assets/98759d56-d183-4575-80e5-f84c5f0178c0" />
+<img width="517" height="102" alt="Snipaste_2026-12-12_20-04-07" src="https://github.com/user-attachments/assets/9d1fddd7-812f-4eca-bfff-21cde795149a" />
