@@ -1,5 +1,7 @@
 # LNLUSB4
 
+**English** | [简体中文](README_CN.md)
+
 Native macOS Software Connection Manager (SW CM) kernel extension for **Intel Lunar Lake-M** integrated Thunderbolt 4 / USB4 Native Host Interface (`8086:a833` / `8086:a834`).
 
 Developed and verified on **H3C MegaBook 14** (`Intel Core Ultra 5 228V`, macOS 26.7.3 Tahoe, OpenCore 1.0.8).
