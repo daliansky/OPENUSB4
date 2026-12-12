@@ -13,14 +13,14 @@
   - 自动配置 `ForcePower`（`VS_CAP_22`）、`LTR`（`VS_CAP_15`）以及 Control Ring 0 DMA 队列与 MSI 中断
 - **40 Gbps 双通道绑定与双向 PCIe 隧道**：
   - 自动解锁下行通道、启用 Gen3 × 2 双通道绑定（`40 Gb/s`），在两个全功能 Type-C 雷电 4 接口（`TRP0@7` `8086:a84e` 与 `TRP1@7,1` `8086:a84f`）上建立 `HopID = 8` 双向 PCIe 隧道
-  - 原生驱动外置 USB4 NVMe 硬盘盒（如祥硕 ASMedia `ASM2464PD` `174c:2463`），走系统原生 `IONVMeController`（`PCIe Gen3 x4`、`8.0 GT/s`，支持 TRIM 与 S.M.A.R.T.）
+  - 原生驱动外置 USB4 NVMe 硬盘盒（如祥硕 ASMedia `ASM2464PD` `174c:2463`），走系统原生 `IONVMeController`（`PCIe Gen3 x4`、`8.0 GT/s`，支持 TRIM 与 S.M.A.R.T.），实测多队列裸盘读取达 **`1802.3 MB/s`**（`QD=16`，`256 KiB` 块，跑满 128 GB OEM SK hynix 盘极限）
 - **热插拔、双口切换与冷启动 / 重启免拔插**：
   - 在激活新端口前自动收缩空置兄弟 TRP 的陈旧 `Subordinate Bus` 寄存器，彻底避免双口换插时的 `IOPCIFamily` 总线冲突
   - 遵循 USB4 规范 §6.9，在休眠 / 关机拆除隧道及开机遇到 `CLd` 锁死时自动执行下行端口复位（`PORT_CS_19.DPR`），并支持无缝接管 BIOS 预启动 PCIe 隧道，实现冷启动 / 重启免拔插即用
 - **纯 MSI 事件驱动低功耗架构与 S0ix 睡眠 / 唤醒**：
   - 同步配置读写前直接硬件屏蔽 RX0 中断位，彻底消除虚假 MSI（稳态零冗余中断）
   - 两阶段自适应调度：开机/唤醒收敛后停止 2 秒常驻轮询（空闲 `event_driven_idle` 为 60 秒零 DMA 纯内存检查，连接状态 `event_driven_active` 为 30 秒零中断安全兜底），插拔由硬件 MSI 毫秒级触发
-  - 休眠前有序拆除 PCIe 隧道、停用 Control Ring 0 并释放 `ForcePower`；唤醒后自动恢复 SW CM 并重新枚举外设
+  - 完整 S0ix 深度低功耗支持：启用 `enablePCIPowerManagement(kPCIPMCSPowerStateD3)`，休眠前有序拆除 PCIe 隧道、停用 Control Ring 0、释放 `ForcePower`、将 `00:0d.2` 置入 `D3hot`（`PMCSR = 0x000b`）并对称调用 `TDM0._PS3`；唤醒后恢复 `D0` + `TDM0._PS0` 并重建 SW CM（实机 `S0ixStandby` 测得 12.5 分钟睡眠 **`SLP_S0` 驻留率 `99.9%`**，醒后 40 Gbps 热插拔正常）
 - **macOS 原生「系统信息 → 雷雳/USB4」显示（`SPThunderboltDataType`）**：
   - 在不触发系统 `IOThunderboltFamily` 冲突的前提下，发布原生 `IOThunderboltController` / `IOThunderboltSwitchUSB4` / `IOThunderboltPort` 拓扑节点，实时展示 `UID`、`Domain UUID`、插孔状态与 `40 Gb/s` 协商速率
 - **紧急关闭开关**：

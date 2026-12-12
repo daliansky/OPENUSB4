@@ -14,14 +14,14 @@ Developed and verified on **H3C MegaBook 14** (`Intel Core Ultra 5 228V`, macOS 
   - Configures `ForcePower` (`VS_CAP_22`), `LTR` (`VS_CAP_15`), and Control Ring 0 DMA + MSI interrupts
 - **40 Gbps Dual-Lane Bonding & Bidirectional PCIe Tunneling**:
   - Automatically unlocks downstream lanes, enables Gen3 x2 Dual-Lane Bonding (`40 Gb/s`), and builds `HopID = 8` bidirectional PCIe tunnels on both Type-C ports (`TRP0@7` `8086:a84e` & `TRP1@7,1` `8086:a84f`)
-  - Drives external USB4 NVMe enclosures (e.g. ASMedia `ASM2464PD` `174c:2463`) natively via `IONVMeController` (`PCIe Gen3 x4`, `8.0 GT/s`, TRIM & S.M.A.R.T.)
+  - Drives external USB4 NVMe enclosures (e.g. ASMedia `ASM2464PD` `174c:2463`) natively via `IONVMeController` (`PCIe Gen3 x4`, `8.0 GT/s`, TRIM & S.M.A.R.T.), verified up to **`1802.3 MB/s`** raw sequential read (`QD=16`, `256 KiB` blocks) on a 128 GB OEM SK hynix NVMe SSD
 - **Hot-Plug, Port-Swap & Cold-Boot Recovery**:
   - Automatic empty-TRP `Subordinate Bus` shrinking to prevent `IOPCIFamily` bus collisions across port swaps
   - USB4 §6.9 Downstream Port Reset (`PORT_CS_19.DPR`) on shutdown/sleep and boot-time `CLd` recovery + pre-boot PCIe tunnel adoption (cold-boot / reboot works without replugging)
 - **Pure MSI Event-Driven Power Optimization & S0ix Sleep / Wake**:
   - Hardware-level RX0 interrupt masking around synchronous config accesses eliminates spurious MSIs (`0` steady-state spurious IRQs)
   - Adaptive two-phase timer drops continuous 2 s polling after boot/wake settlement (`event_driven_idle`: 60 s zero-DMA pure-RAM check; `event_driven_active`: 30 s zero-MSI safety watchdog)
-  - Cleanly tears down tunnels, stops Control Ring 0, and drops `ForcePower` before sleep; restores SW CM and re-enumerates devices on wake
+  - Full S0ix deep-idle compliance: registers `enablePCIPowerManagement(kPCIPMCSPowerStateD3)`, tears down tunnels, stops Control Ring 0, drops `ForcePower`, transitions `00:0d.2` to `D3hot` (`PMCSR = 0x000b`), and evaluates `TDM0._PS3` before sleep; restores `D0` + `TDM0._PS0` + SW CM on wake (verified **`99.9%` `SLP_S0` residency** over 12.5 min sleep with `S0ixStandby` and instant post-wake 40 Gbps hot-plug)
 - **Native macOS System Information (`SPThunderboltDataType`)**:
   - Publishes native `IOThunderboltController` / `IOThunderboltSwitchUSB4` / `IOThunderboltPort` topology without triggering `IOThunderboltFamily` conflicts
 - **Kill Switch**:

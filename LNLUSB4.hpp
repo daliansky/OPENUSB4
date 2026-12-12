@@ -57,6 +57,7 @@ private:
     bool fPCIOpened;
     uint32_t fHopCount;
     bool fForcePowerAsserted;
+    UInt8 fPmCapOffset;
 
     // Control Ring 0 DMA buffers
     IOBufferMemoryDescriptor *fTxRingDescMem;
@@ -125,6 +126,8 @@ private:
     bool assertForcePower(bool enable);
     void configureLTR();
     void evalTDM0PS0();
+    void evalTDM0PS3();
+    uint16_t setPCIPowerStateD3(bool toD3);
     void negotiateUSB4OSC();
     IOBufferMemoryDescriptor *allocDMABuffer(size_t bytes, uint64_t *outPhys, void **outVirt);
     bool initControlRings();

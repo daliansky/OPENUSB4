@@ -28,6 +28,7 @@ bool LNLUSB4::init(OSDictionary *dict) {
     fPCIOpened = false;
     fHopCount = 0;
     fForcePowerAsserted = false;
+    fPmCapOffset = 0;
 
     fTxRingDescMem = nullptr;
     fRxRingDescMem = nullptr;
@@ -146,6 +147,7 @@ void LNLUSB4::probePCIConfig() {
     UInt8 pmCapOffset = 0;
     uint32_t pmCsr = 0xffffffffU;
     if (fPCIDevice->findPCICapability(kIOPCIPowerManagementCapability, &pmCapOffset)) {
+        fPmCapOffset = pmCapOffset;
         pmCsr = fPCIDevice->configRead32(static_cast<UInt8>(pmCapOffset + 4));
     }
 
@@ -317,6 +319,50 @@ void LNLUSB4::evalTDM0PS0() {
         setProperty("Stage2_TDM0_PS0", "missing");
     }
     OSSafeReleaseNULL(acpiProp);
+}
+
+void LNLUSB4::evalTDM0PS3() {
+    OSObject *acpiProp = fPCIDevice->copyProperty("acpi-device");
+    IOACPIPlatformDevice *tdmAcpi = OSDynamicCast(IOACPIPlatformDevice, acpiProp);
+    if (tdmAcpi && tdmAcpi->validateObject("_PS3") == kIOReturnSuccess) {
+        IOReturn ret = tdmAcpi->evaluateObject("_PS3");
+        setProperty("Stage5_TDM0_PS3", (ret == kIOReturnSuccess) ? "ok" : "err");
+    } else {
+        setProperty("Stage5_TDM0_PS3", "missing");
+    }
+    OSSafeReleaseNULL(acpiProp);
+}
+
+uint16_t LNLUSB4::setPCIPowerStateD3(bool toD3) {
+    if (!fPCIDevice) {
+        return 0xffffU;
+    }
+    if (fPmCapOffset == 0) {
+        UInt8 off = 0;
+        if (fPCIDevice->findPCICapability(kIOPCIPowerManagementCapability, &off)) {
+            fPmCapOffset = off;
+        }
+    }
+    if (fPmCapOffset == 0) {
+        return 0xffffU;
+    }
+
+    UInt8 pmcsrOff = static_cast<UInt8>(fPmCapOffset + 4);
+    uint16_t pmcsr = fPCIDevice->configRead16(pmcsrOff);
+    if (pmcsr == 0xffffU) {
+        return pmcsr;
+    }
+
+    uint16_t targetState = toD3 ? static_cast<uint16_t>(kPCIPMCSPowerStateD3)
+                                : static_cast<uint16_t>(kPCIPMCSPowerStateD0);
+    if ((pmcsr & kPCIPMCSPowerStateMask) != targetState) {
+        // Clear bits [1:0] and set target D-state; do not write 1 to RW1C PME_Status (bit 15)
+        uint16_t newPmcsr = static_cast<uint16_t>((pmcsr & ~(kPCIPMCSPowerStateMask | 0x8000U)) | targetState);
+        fPCIDevice->configWrite16(pmcsrOff, newPmcsr);
+        IOSleep(10); // PCI PM spec D0<->D3hot transition delay
+        pmcsr = fPCIDevice->configRead16(pmcsrOff);
+    }
+    return pmcsr;
 }
 
 void LNLUSB4::negotiateUSB4OSC() {
@@ -2516,7 +2562,7 @@ void LNLUSB4::pollTimerFired(OSObject *owner, IOTimerEventSource *sender) {
 }
 
 bool LNLUSB4::start(IOService *provider) {
-    LOG("start: Stage 7 Lunar Lake USB4 SW CM + Pure MSI Event-Driven + Power Optimized v0.7.0");
+    LOG("start: Stage 7 Lunar Lake USB4 SW CM + Pure MSI Event-Driven + S0ix D3hot/PS3 v0.7.1");
 
     if (!super::start(provider)) {
         return false;
@@ -2555,7 +2601,9 @@ bool LNLUSB4::start(IOService *provider) {
         }
     }
 
-    // 4. Register power management for S0ix / Sleep / Wake recovery
+    // 4. Enable PCI D3hot power management & register power driver for S0ix / Sleep / Wake recovery
+    IOReturn pciPmRet = fPCIDevice->enablePCIPowerManagement(kPCIPMCSPowerStateD3);
+    setProperty("Stage5_PCI_PM_D3", (pciPmRet == kIOReturnSuccess) ? "enabled" : "err");
     PMinit();
     provider->joinPMtree(this);
     registerPowerDriver(this, gPowerStates, 2);
@@ -2602,7 +2650,13 @@ IOReturn LNLUSB4::setPowerState(unsigned long powerStateOrdinal, IOService * /*w
             }
             if (fForcePowerAsserted && fPCIDevice) {
                 assertForcePower(false);
+                IOSleep(10);
             }
+            // Enter PCI D3hot (PMCSR[1:0] = 0b11) and notify IOM via TDM0._PS3 so Lunar Lake PMC reaches S0ix!
+            uint16_t sleepPmcsr = setPCIPowerStateD3(true);
+            publishHexProp("Stage5_Sleep_PMCSR", sleepPmcsr, 16);
+            evalTDM0PS3();
+            LOG("setPowerState: sleep ready (PMCSR=0x%04x)", sleepPmcsr);
         }
         return kIOPMAckImplied;
     }
@@ -2614,11 +2668,23 @@ IOReturn LNLUSB4::setPowerState(unsigned long powerStateOrdinal, IOService * /*w
         LOG("setPowerState: waking up (#%u)", fWakeCount);
         setProperty("Stage5_WakeCount", (uint64_t)fWakeCount, 32);
 
+        // Restore PCI D0 (PMCSR[1:0] = 0b00) before enabling Memory/BusMaster & running _PS0
+        uint16_t wakePmcsr = setPCIPowerStateD3(false);
         if (fPCIDevice) {
             fPCIDevice->setMemoryEnable(true);
             fPCIDevice->setBusMasterEnable(true);
         }
         evalTDM0PS0();
+        if (wakePmcsr == 0xffffU || (wakePmcsr & kPCIPMCSPowerStateMask) != kPCIPMCSPowerStateD0) {
+            // Re-ensure D0 + Memory/BusMaster if device was gated in D3cold before _PS0
+            wakePmcsr = setPCIPowerStateD3(false);
+            if (fPCIDevice) {
+                fPCIDevice->setMemoryEnable(true);
+                fPCIDevice->setBusMasterEnable(true);
+            }
+        }
+        publishHexProp("Stage5_Wake_PMCSR", wakePmcsr, 16);
+
         negotiateUSB4OSC();
         IOSleep(100);
         assertForcePower(true);

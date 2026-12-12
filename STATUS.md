@@ -8,7 +8,7 @@
 
 ## 1. 当前状态与已完成功能
 
-- **整体状态**：✅ **原生 USB4 / 雷电 4 双口 40 Gbps PCIe 隧道 + 热插拔 + 冷启动/重启免拔插 + 纯 MSI 事件驱动低功耗模式 + S0ix 睡眠/唤醒 + macOS「系统信息 → 雷雳/USB4」原生显示全部实机验收通过**（最新 `v0.7.0`，已部署至 EFI 并完成实机验证）
+- **整体状态**：✅ **原生 USB4 / 雷电 4 双口 40 Gbps PCIe 隧道（实测裸盘读 `1802.3 MB/s`）+ 热插拔 + 冷启动/重启免拔插 + 纯 MSI 事件驱动低功耗模式 + S0ix 深度低功耗（`00:0d.2 -> D3`，`SLP_S0 99.9%`）睡眠/唤醒 + macOS「系统信息 → 雷雳/USB4」原生显示全部实机验收通过**（最新 `v0.7.1`，已部署至 EFI 并完成实机验证）
 - **硬件对象**：
   - Intel Lunar Lake-M 集成 Thunderbolt 4 / USB4 Native Host Interface（NHI）：`TDM0@D,2`（PCI `8086:a833`，Class `0c0340`，Host Router `8087:a000`，USB4 v2 `ver=0x20`，13 端口）
   - 两个全功能 Type-C 雷电 4 接口：
@@ -31,10 +31,14 @@
    - 自动启用 **Dual-Lane Bonding（40 Gbps，Gen3 20 Gbps × 2）**；
    - 编程 4 条 `HopID = 8` 双向 PCIe 转发路径（`cred = 32/32`）并按规范顺序启用 `PCIE_UP` → `PCIE_DOWN`；
    - **修复双口切换 `IOPCIFamily` 总线号残留冲突（`v0.5.0`）**：实现 `discoverTRPBridges()` + `shrinkEmptyTRPSubordinate()`，在激活新端口 PCIe 隧道前自动收缩空置兄弟 TRP 的陈旧硬件 `Subordinate Bus` 寄存器，彻底解决拔掉 Port 1 再插 Port 2 时无反应的问题；
-   - **实机验证**：Port 1（`TRP0`）与 Port 2（`TRP1`）均原生识别 `IONVMeController`（`PCI-Express`、`Link Width: x4`、`Link Speed: 8.0 GT/s`，TRIM 与 S.M.A.R.T. 正常），热插拔/反复换口均稳定；实测 `dd if=/dev/rdisk2 of=/dev/null bs=4m count=512` 单队列连续读取 `694 MB/s`（受限于所装 128 GB OEM 盘本身规格）。
+   - **实机验证**：Port 1（`TRP0`）与 Port 2（`TRP1`）均原生识别 `IONVMeController`（`PCI-Express`、`Link Width: x4`、`Link Speed: 8.0 GT/s`，TRIM 与 S.M.A.R.T. 正常），热插拔/反复换口均稳定；实测多队列只读裸盘压测（`256 KiB` 块）：`QD=1` **`740.4 MB/s`**、`QD=4` **`1730.6 MB/s`**、`QD=8` **`1789.4 MB/s`**、**`QD=16` `1802.3 MB/s`**（已跑满所装 128 GB SK hynix OEM 盘极限，远超 USB 3.2 10 Gbps 上限）。
 
-3. **Stage 5：S0ix 睡眠/唤醒生命周期（`v0.5.0`）**
-   - 接入 `PMinit()` / `joinPMtree()` / `registerPowerDriver()` / `setPowerState()`：休眠前有序拆除 PCIe 隧道、停用 Control Ring 0 并释放 `ForcePower`；唤醒后自动重新执行 `_PS0` / `_OSC` / `ForcePower` / `LTR` / Ring 重建与外设重枚举。
+3. **Stage 5：S0ix 睡眠/唤醒生命周期与深度低功耗修复（`v0.5.0` → `v0.7.1`，已实机验收通过）**
+   - 接入 `PMinit()` / `joinPMtree()` / `registerPowerDriver()` / `setPowerState()`，并在 `start()` 调用 `enablePCIPowerManagement(kPCIPMCSPowerStateD3)`（动态查找 PCI PM Capability 偏移），休眠前有序拆除 PCIe 隧道、执行 USB4 `DPR` 复位、停用 Control Ring 0、释放 `ForcePower`、将 `00:0d.2` 置入 `D3hot`（`PMCSR[1:0] = 3`）并对称调用 `TDM0._PS3`（通知 IOM）；唤醒后恢复 `D0` → `MSE/BME` → `TDM0._PS0`（兼容 D3cold 二次校验）→ `_OSC` → `ForcePower` → `LTR` → 重建控制环与外设枚举。
+   - **实机 `S0ixStandby -s0ixpcidump -s0ixpmcdump` 验收（`v0.7.1`）**：
+     - 睡眠 755.7 秒（12.5 分钟），`00:0d.2 (TDM0, 8086:a833)` 成功进入 `D3`（`Stage5_Sleep_PMCSR = "0x000b"`、`Stage5_TDM0_PS3 = "ok"`、`IOPCIFamily`: `did move PMCSR to D3`）；
+     - Lunar Lake PMC **`SLP_S0` 驻留从 `v0.7.0` 的 `0% (0 ticks)` 完整恢复至 `99.9%`**（`755,090,764 us` / `6,189,479 ticks`）；
+     - 唤醒后 `00:0d.2` 恢复 `D0`（`Stage5_Wake_PMCSR = "0x0008"`、`Stage2_HostRouter_Status = "ok"`），醒后热插拔 `ASM2464PD` 硬盘盒经纯 MSI（`Stage2_IRQ_Count = 2`）秒建 `40 Gbps` 双通道绑定 PCIe 隧道（`bonded=1 cred=32/32`），原生挂载 NVMe 与 `SPThunderboltDataType` 正常显示。
    - 实机排查确认休眠偶发 panic 为既有 `VoodooUSBPTP`（`hookedDidTerminate`）问题，与 `LNLUSB4` 无关。
 
 4. **Stage 6：原生 macOS「系统信息 → 雷雳/USB4」显示与冷启动/重启免拔插（`v0.6.0` → `v0.6.4`）**
@@ -67,7 +71,7 @@
 
 ## 2. 本次涉及的 EFI 改动概述
 
-- **新增驱动**：`/Volumes/OC/EFI/OC/Kexts/LNLUSB4.kext`（Bundle ID：`io.github.megabook.LNLUSB4`，版本 `0.7.0`，二进制 SHA-256 前 12 位：`e846be7e2cb3`）。
+- **新增驱动**：`/Volumes/OC/EFI/OC/Kexts/LNLUSB4.kext`（Bundle ID：`io.github.megabook.LNLUSB4`，版本 `0.7.1`，二进制 SHA-256 前 12 位：`c22f650d47b8`）。
 - **`EFI/OC/config.plist`**：
   - `Kernel -> Add`：新增并启用 `LNLUSB4.kext`（无外部第三方 kext 依赖，仅依赖系统 `IOACPIFamily`、`IOPCIFamily` 及 KPI）；
   - 其余 `ACPI`（含 `SSDT-XOSI.aml`）、`DeviceProperties`、`NVRAM -> boot-args` **均未改动**；
@@ -89,4 +93,4 @@
   - `/Users/yuanshuai/Desktop/thunderbolt/LNLUSB4_info.c`
   - `/Users/yuanshuai/Desktop/thunderbolt/Info.plist`
   - `/Users/yuanshuai/Desktop/thunderbolt/Makefile`
-- **编译产物**：`/Users/yuanshuai/Desktop/thunderbolt/build/LNLUSB4.kext`（与真机 `/Volumes/OC/EFI/OC/Kexts/LNLUSB4.kext` 一致，SHA-256 `e846be7e2cb3`）
+- **编译产物**：`/Users/yuanshuai/Desktop/thunderbolt/build/LNLUSB4.kext`（与真机 `/Volumes/OC/EFI/OC/Kexts/LNLUSB4.kext` 一致，SHA-256 `c22f650d47b8`）
