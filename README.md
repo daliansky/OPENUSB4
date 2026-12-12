@@ -17,7 +17,9 @@ Developed and verified on **H3C MegaBook 14** (`Intel Core Ultra 5 228V`, macOS 
 - **Hot-Plug, Port-Swap & Cold-Boot Recovery**:
   - Automatic empty-TRP `Subordinate Bus` shrinking to prevent `IOPCIFamily` bus collisions across port swaps
   - USB4 §6.9 Downstream Port Reset (`PORT_CS_19.DPR`) on shutdown/sleep and boot-time `CLd` recovery + pre-boot PCIe tunnel adoption (cold-boot / reboot works without replugging)
-- **S0ix Sleep / Wake Lifecycle**:
+- **Pure MSI Event-Driven Power Optimization & S0ix Sleep / Wake**:
+  - Hardware-level RX0 interrupt masking around synchronous config accesses eliminates spurious MSIs (`0` steady-state spurious IRQs)
+  - Adaptive two-phase timer drops continuous 2 s polling after boot/wake settlement (`event_driven_idle`: 60 s zero-DMA pure-RAM check; `event_driven_active`: 30 s zero-MSI safety watchdog)
   - Cleanly tears down tunnels, stops Control Ring 0, and drops `ForcePower` before sleep; restores SW CM and re-enumerates devices on wake
 - **Native macOS System Information (`SPThunderboltDataType`)**:
   - Publishes native `IOThunderboltController` / `IOThunderboltSwitchUSB4` / `IOThunderboltPort` topology without triggering `IOThunderboltFamily` conflicts
