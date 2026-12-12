@@ -87,3 +87,4 @@ make clean && make
 - **确认系统未加载苹果自带 `IOThunderboltFamily`**（执行 `kextstat | grep IOThunderbolt`）：`TBReportNodes.cpp` 定义了 `IOThunderboltController` / `IOThunderboltSwitchUSB4` / `IOThunderboltPort` 供系统信息原生识别；若你的机器（常见于台式机独立雷电卡）已经加载了官方 `IOThunderboltFamily.kext`，需要关闭或重命名 `TBReportNodes` 以免发生内核类名冲突。
 - **仅支持 SW CM（软件连接管理器）**：老款强制运行在固件 ICM 模式的独立雷电 3 控制器（如 Alpine Ridge / Titan Ridge）架构不同，不适用本驱动。
 - **调试安全建议**：在新平台测试时请保留 OpenCore 引导项中的 `-lnlusb4_off` 应急关闭开关，并始终通过 OpenCore EFI 注入，切勿使用 `kmutil load` 写入系统 AuxKC。
+<img width="820" height="602" alt="Snipaste_2026-12-12_19-20-34" src="https://github.com/user-attachments/assets/d7ca8cf9-f2ee-4108-bafa-255f9c9306ad" />
