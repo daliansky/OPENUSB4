@@ -102,7 +102,8 @@ IOService *LNLUSB4::probe(IOService *provider, SInt32 *score) {
         vid, did, classCode, classRev & 0xff);
 
     if (vid != LNL_PCI_VENDOR_INTEL ||
-        (did != LNL_PCI_DEVICE_LNL_NHI0 && did != LNL_PCI_DEVICE_LNL_NHI1)) {
+        (did != LNL_PCI_DEVICE_LNL_NHI0 && did != LNL_PCI_DEVICE_LNL_NHI1 &&
+         did != LNL_PCI_DEVICE_ARL_NHI0 && did != LNL_PCI_DEVICE_ARL_NHI1)) {
         return nullptr;
     }
 
@@ -657,7 +658,7 @@ bool LNLUSB4::txControlPacket(uint8_t pdf, const uint32_t *beWords, uint32_t wor
     fTxRing[slot].phys = fTxBufPhys + static_cast<uint64_t>(slot) * CTRL_FRAME_SIZE;
     fTxRing[slot].time = 0;
     fTxRing[slot].meta = nhiMakeDescMeta(totalBytes, pdf, sofVal,
-                                         NHI_DESC_FLAG_POSTED | NHI_DESC_FLAG_INTERRUPT);
+                                         NHI_DESC_FLAG_POSTED);
     memoryBarrier();
 
     fTxHead = (fTxHead + 1) % CTRL_TX_RING_SIZE;
@@ -714,6 +715,9 @@ void LNLUSB4::handleAsyncPacket(uint8_t pdf, const uint32_t *beWords, uint32_t w
         setProperty("Stage2_EventCount", (uint64_t)fEventCount, 32);
 
         sendPlugEventAck(route, port, unplug);
+        if (route != 0) {
+            sendNotifyAck(route);
+        }
         if (route == 0 && port > 0) {
             for (uint8_t i = 0; i < fPortCount; i++) {
                 USB4PortSlot *slot = &fPorts[i];
@@ -1146,8 +1150,15 @@ void LNLUSB4::discoverTRPBridges() {
     }
 
     uint16_t nhiDid = fPCIDevice->configRead16(kIOPCIConfigDeviceID);
-    uint16_t wantDid0 = (nhiDid == LNL_PCI_DEVICE_LNL_NHI1) ? 0xa850U : 0xa84eU;
-    uint16_t wantDid1 = (nhiDid == LNL_PCI_DEVICE_LNL_NHI1) ? 0xa851U : 0xa84fU;
+    uint16_t wantDid0 = 0xa84eU;
+    uint16_t wantDid1 = 0xa84fU;
+    if (nhiDid == LNL_PCI_DEVICE_ARL_NHI0) {
+        wantDid0 = 0x7ec4U; // Arrow Lake-S (Z890) TRP0
+        wantDid1 = 0x7ec5U; // Arrow Lake-S (Z890) TRP1
+    } else if (nhiDid == LNL_PCI_DEVICE_LNL_NHI1) {
+        wantDid0 = 0xa850U;
+        wantDid1 = 0xa851U;
+    }
 
     OSIterator *iter = parent->getChildIterator(gIOServicePlane);
     if (!iter) {

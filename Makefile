@@ -1,10 +1,11 @@
 SDK := $(shell xcrun --show-sdk-path)
+MACOS_MIN ?= 15.5
 KEXT := build/LNLUSB4.kext
 BIN  := $(KEXT)/Contents/MacOS/LNLUSB4
 
 COMMON_FLAGS := \
 	-arch x86_64 \
-	-mmacosx-version-min=26.5 \
+	-mmacosx-version-min=$(MACOS_MIN) \
 	-isysroot $(SDK) \
 	-mkernel \
 	-DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT \
@@ -13,12 +14,12 @@ COMMON_FLAGS := \
 	-I$(SDK)/System/Library/Frameworks/Kernel.framework/Headers \
 	-I$(SDK)/System/Library/Frameworks/Kernel.framework/PrivateHeaders
 
-CXXFLAGS := $(COMMON_FLAGS) -std=gnu++17 -fno-exceptions -fno-rtti -fapple-kext
+CXXFLAGS := $(COMMON_FLAGS) -std=gnu++17 -fno-exceptions -fno-rtti -fno-use-cxa-atexit -fapple-kext
 CFLAGS   := $(COMMON_FLAGS) -std=gnu11
 
 LDFLAGS := \
 	-arch x86_64 \
-	-mmacosx-version-min=26.5 \
+	-mmacosx-version-min=$(MACOS_MIN) \
 	-isysroot $(SDK) \
 	-Xlinker -kext \
 	-nostdlib \

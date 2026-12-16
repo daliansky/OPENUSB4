@@ -139,6 +139,9 @@ const char *tbLookupModelName(uint16_t vid, uint16_t did) {
     if ((vid == 0x8087 || vid == 0x8086) && did == 0xa000) {
         return "Lunar Lake USB4 Host Router";
     }
+    if ((vid == 0x8087 || vid == 0x8086) && (did == 0x7ec2 || did == 0x7ec3)) {
+        return "Arrow Lake USB4 Host Router";
+    }
     if ((vid == 0x174c || vid == 0x1b21) && (did == 0x2463 || did == 0x2464)) {
         return "ASM2464PD USB4 NVMe Enclosure";
     }

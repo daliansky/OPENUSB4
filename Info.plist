@@ -27,7 +27,7 @@
 			<key>IOClass</key>
 			<string>LNLUSB4</string>
 			<key>IOPCIMatch</key>
-			<string>0xa8338086 0xa8348086</string>
+			<string>0xa8338086 0xa8348086 0x7ec28086 0x7ec38086</string>
 			<key>IOProbeScore</key>
 			<integer>1000</integer>
 			<key>IOProviderClass</key>

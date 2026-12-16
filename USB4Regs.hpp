@@ -8,6 +8,8 @@
 #define LNL_PCI_VENDOR_INTEL        0x8086
 #define LNL_PCI_DEVICE_LNL_NHI0     0xa833
 #define LNL_PCI_DEVICE_LNL_NHI1     0xa834
+#define LNL_PCI_DEVICE_ARL_NHI0     0x7ec2  // Arrow Lake-S (Z890) USB4 NHI0
+#define LNL_PCI_DEVICE_ARL_NHI1     0x7ec3  // Arrow Lake-S (Z890) USB4 NHI1
 
 // Intel Ice Lake+ (incl. Lunar Lake) NHI PCI Config Space offsets
 #define NHI_CFG_VS_CAP_9            0xc8    // BIT(31) = FW_READY
