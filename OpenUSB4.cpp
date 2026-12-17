@@ -718,6 +718,8 @@ void OpenUSB4::handleAsyncPacket(uint8_t pdf, const uint32_t *beWords, uint32_t 
 
         sendPlugEventAck(route, port, unplug);
         if (route != 0) {
+            // Downstream routers (e.g. Intel Titan Ridge 8086:15ef) also require USB4 NOTIFY_ACK
+            // (PDF=4) to stop 4 Hz HotPlug retransmission storms.
             sendNotifyAck(route);
         }
         if (route == 0 && port > 0) {
