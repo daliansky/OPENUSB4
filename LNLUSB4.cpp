@@ -101,11 +101,12 @@ IOService *LNLUSB4::probe(IOService *provider, SInt32 *score) {
     LOG("probe: vid=0x%04x did=0x%04x class=0x%06x rev=0x%02x",
         vid, did, classCode, classRev & 0xff);
 
-    if (vid != LNL_PCI_VENDOR_INTEL ||
-        (did != LNL_PCI_DEVICE_LNL_NHI0 && did != LNL_PCI_DEVICE_LNL_NHI1 &&
-         did != LNL_PCI_DEVICE_ARL_NHI0 && did != LNL_PCI_DEVICE_ARL_NHI1)) {
+    const USB4PlatformEntry *plat = usb4FindPlatformByNhi(vid, did);
+    if (!plat) {
         return nullptr;
     }
+
+    LOG("probe: matched %s (0x%04x:0x%04x)", plat->modelName, vid, did);
 
     return res;
 }
@@ -1149,16 +1150,15 @@ void LNLUSB4::discoverTRPBridges() {
         return;
     }
 
+    uint16_t nhiVid = fPCIDevice->configRead16(kIOPCIConfigVendorID);
     uint16_t nhiDid = fPCIDevice->configRead16(kIOPCIConfigDeviceID);
-    uint16_t wantDid0 = 0xa84eU;
-    uint16_t wantDid1 = 0xa84fU;
-    if (nhiDid == LNL_PCI_DEVICE_ARL_NHI0) {
-        wantDid0 = 0x7ec4U; // Arrow Lake-S (Z890) TRP0
-        wantDid1 = 0x7ec5U; // Arrow Lake-S (Z890) TRP1
-    } else if (nhiDid == LNL_PCI_DEVICE_LNL_NHI1) {
-        wantDid0 = 0xa850U;
-        wantDid1 = 0xa851U;
+    const USB4PlatformEntry *plat = usb4FindPlatformByNhi(nhiVid, nhiDid);
+    if (!plat || (plat->trpDid0 == 0 && plat->trpDid1 == 0)) {
+        setProperty("Stage4_TRP_Found", "unmapped_platform");
+        return;
     }
+    uint16_t wantDid0 = plat->trpDid0;
+    uint16_t wantDid1 = plat->trpDid1;
 
     OSIterator *iter = parent->getChildIterator(gIOServicePlane);
     if (!iter) {
@@ -1172,13 +1172,13 @@ void LNLUSB4::discoverTRPBridges() {
         }
         uint16_t vid = dev->configRead16(kIOPCIConfigVendorID);
         uint16_t did = dev->configRead16(kIOPCIConfigDeviceID);
-        if (vid != LNL_PCI_VENDOR_INTEL) {
+        if (vid != plat->vendorId) {
             continue;
         }
-        if (did == wantDid0 && fPortCount >= 1 && !fPorts[0].trpBridge) {
+        if (wantDid0 != 0 && did == wantDid0 && fPortCount >= 1 && !fPorts[0].trpBridge) {
             dev->retain();
             fPorts[0].trpBridge = dev;
-        } else if (did == wantDid1 && fPortCount >= 2 && !fPorts[1].trpBridge) {
+        } else if (wantDid1 != 0 && did == wantDid1 && fPortCount >= 2 && !fPorts[1].trpBridge) {
             dev->retain();
             fPorts[1].trpBridge = dev;
         }
@@ -2791,6 +2791,11 @@ bool LNLUSB4::start(IOService *provider) {
     fPCIOpened = true;
 
     probePCIConfig();
+    if (const USB4PlatformEntry *plat = usb4FindPlatformByNhi(
+            fPCIDevice->configRead16(kIOPCIConfigVendorID),
+            fPCIDevice->configRead16(kIOPCIConfigDeviceID))) {
+        setProperty("Stage1_Platform", plat->modelName);
+    }
     probeMMIO();
     probeACPI();
 

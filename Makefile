@@ -35,7 +35,7 @@ build:
 build/LNLUSB4.o: LNLUSB4.cpp LNLUSB4.hpp USB4Regs.hpp TBReportNodes.hpp | build
 	clang++ $(CXXFLAGS) -c LNLUSB4.cpp -o $@
 
-build/TBReportNodes.o: TBReportNodes.cpp TBReportNodes.hpp | build
+build/TBReportNodes.o: TBReportNodes.cpp TBReportNodes.hpp USB4Regs.hpp | build
 	clang++ $(CXXFLAGS) -c TBReportNodes.cpp -o $@
 
 build/LNLUSB4_info.o: LNLUSB4_info.c | build
