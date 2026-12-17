@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-适用于 **Intel 集成雷电 4 / USB4** Native Host Interface（11 代 Tiger Lake 至酷睿 Ultra 2/3 代，原项目名 ）的原生 macOS 软件连接管理器（SW CM）内核驱动。
+适用于 **Intel 集成雷电 4 / USB4** Native Host Interface（11 代 Tiger Lake 至酷睿 Ultra 2/3 代）的原生 macOS 软件连接管理器（SW CM）内核驱动。
 
 最初在 **H3C MegaBook 14**（`Intel Core Ultra 5 228V`、macOS 26.7.3 Tahoe、OpenCore 1.0.8）上完成开发与全链路验证，现已在 Lunar Lake、Arrow Lake-S（Z890）、12 代 Alder Lake 等多代 Intel 平台上实机跑通。
 
